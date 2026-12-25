@@ -6,7 +6,7 @@
 <title>Merry Christmas 2026 — Christmas Wonderland</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Marcellus&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Marcellus&family=Noto+Sans+SC:wght@900&display=swap" rel="stylesheet">
 <style>
 :root{
   --midnight:#03060f;
@@ -212,6 +212,7 @@ body{font-family:'Cormorant Garamond',serif;color:var(--ice);position:fixed;inse
     <span><b>Move hand</b> — turn the world</span>
     <span><b>Hands together / apart</b> — crystal sphere</span>
     <span><b>Up / down</b> — meteors · blizzard</span>
+    <span><b>✌️ V sign</b> — blessing text</span>
   </div>
 </footer>
 
@@ -579,10 +580,46 @@ function shapeCrystalBall() {                              // hands together —
   return { pos, col };
 }
 
+function shapeBlessing() {
+  // 3D extruded greeting — glyph pixels sampled from an offscreen canvas, 3 z-layers deep
+  const { pos, col } = makeArrays();
+  const cv = document.createElement('canvas');
+  cv.width = 1024; cv.height = 512;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const FONT = '"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+  cx.fillStyle = '#fff';
+  cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.font = `900 132px ${FONT}`;
+  cx.fillText('陈 妍', 512, 116);
+  cx.font = `900 172px ${FONT}`;
+  cx.fillText('圣诞节快乐', 512, 350);
+  const img = cx.getImageData(0, 0, 1024, 512).data;
+  const pts = [];
+  for (let y = 0; y < 512; y += 3)
+    for (let x = 0; x < 1024; x += 3)
+      if (img[(y * 1024 + x) * 4 + 3] > 128) pts.push(x, y);
+  const nPts = Math.max(1, pts.length / 2);
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3;
+    const k = ((Math.random() * nPts) | 0) * 2;
+    const layer = Math.random();
+    const z = layer < 0.55 ? rand(0.24, 0.36) : layer < 0.85 ? rand(-0.06, 0.06) : rand(-0.36, -0.24);
+    pos[i3] = (pts[k] / 1024 - 0.5) * 7.2 + rand(-0.02, 0.02);
+    pos[i3 + 1] = (0.5 - pts[k + 1] / 512) * 3.8 + 0.35 + rand(-0.02, 0.02);
+    pos[i3 + 2] = z;
+    const g = Math.random();
+    let c;
+    if (z > 0.2) c = tmpC.copy(COLORS.gold).lerp(new THREE.Color('#fff3d6'), Math.random() * 0.5).multiplyScalar(rand(0.5, 0.75));
+    else if (z > -0.2) c = g < 0.7 ? tmpC.copy(COLORS.goldDeep).lerp(COLORS.gold, Math.random()).multiplyScalar(rand(0.45, 0.7)) : tmpC.copy(COLORS.ice).multiplyScalar(0.55);
+    else c = tmpC.copy(COLORS.goldDeep).multiplyScalar(rand(0.25, 0.4));
+    col[i3] = c.r; col[i3 + 1] = c.g; col[i3 + 2] = c.b;
+  }
+  return { pos, col };
+}
+
 /* ============================================================
    3. MAIN PARTICLE SYSTEM — GPU morph shader
-============================================================ */
-const MODES = {
+============================================================ */const MODES = {
   tree:      { label: 'Christmas Tree',  build: shapeTree,      drift: 0.05, bloom: 0.5,  swirl: 0.15 },
   wreath:    { label: 'Holly Wreath',    build: shapeWreath,    drift: 0.05, bloom: 0.55, swirl: 0.3  },
   candy:     { label: 'Candy Cane',      build: shapeCandy,     drift: 0.04, bloom: 0.55, swirl: 0.2  },
@@ -607,7 +644,8 @@ geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
 const particleUniforms = {
   uTime: { value: 0 }, uProgress: { value: 0 },
   uPixelRatio: { value: DPR }, uDrift: { value: 0.05 },
-  uSwirl: { value: 0.15 }                                    // mode-driven ambient swirl strength
+  uSwirl: { value: 0.15 },                                   // mode-driven ambient swirl strength
+  uAlpha: { value: 1 }                                       // per-shape opacity (dense glyphs need dimming)
 };
 
 const particleMat = new THREE.ShaderMaterial({
@@ -640,12 +678,13 @@ const particleMat = new THREE.ShaderMaterial({
       gl_PointSize = aSize * uPixelRatio * tw * (46.0 / -mv.z);
     }`,
   fragmentShader: /* glsl */`
+    uniform float uAlpha;
     varying vec3 vColor; varying float vTwinkle;
     void main(){
       vec2 uv = gl_PointCoord - 0.5;
       float d = length(uv);
       float a = smoothstep(0.5, 0.0, d);
-      a *= a * 0.5 * (0.55 + 0.45 * vTwinkle);
+      a *= a * 0.5 * (0.55 + 0.45 * vTwinkle) * uAlpha;
       gl_FragColor = vec4(vColor, a);
     }`
 });
@@ -655,7 +694,7 @@ world.add(particles);
 
 /* morph engine — GPU tween between cached shapes */
 let morphTween = null;
-function morphTo(shape, { duration = 2.2, ease = 'power3.inOut', onDone = null, drift = null, swirl = null } = {}) {
+function morphTo(shape, { duration = 2.2, ease = 'power3.inOut', onDone = null, drift = null, swirl = null, alpha = 1 } = {}) {
   if (morphTween) morphTween.kill();
   const pAttr = geo.getAttribute('position'), cAttr = geo.getAttribute('aColor');
   const tAttr = geo.getAttribute('aTarget'), tcAttr = geo.getAttribute('aTargetColor');
@@ -664,6 +703,7 @@ function morphTo(shape, { duration = 2.2, ease = 'power3.inOut', onDone = null, 
   particleUniforms.uProgress.value = 0;
   if (drift !== null) gsap.to(particleUniforms.uDrift, { value: drift, duration: duration * 0.7 });
   if (swirl !== null) gsap.to(particleUniforms.uSwirl, { value: swirl, duration: duration * 0.7 });
+  gsap.to(particleUniforms.uAlpha, { value: alpha, duration: duration * 0.5 });
   morphTween = gsap.to(particleUniforms.uProgress, {
     value: 1, duration, ease,
     onComplete: () => {
@@ -1023,7 +1063,7 @@ const Gesture = (() => {
   let lastVideoTime = -1;
 
   // debounce state
-  const frames = { open: 0, fist: 0, together: 0, apart: 0 };
+  const frames = { open: 0, fist: 0, together: 0, apart: 0, v: 0 };
   let cooldown = 0, lastHandX = null, lastHandY = null, yVel = 0, prevY = null, prevT = 0;
   let twoHandsPrev = null;
 
@@ -1098,6 +1138,13 @@ const Gesture = (() => {
     if (dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.06) n++;
     return n;
   }
+  /* ✌️ V sign — index + middle up, ring + pinky folded */
+  function isVSign(lm) {
+    const wrist = lm[0];
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const ext = (tip, pip) => dist(lm[tip], wrist) > dist(lm[pip], wrist) * 1.12;
+    return ext(8, 6) && ext(12, 10) && !ext(16, 14) && !ext(20, 18);
+  }
 
   function onResults(res) {
     if (!enabled || state.transitioning) return;
@@ -1108,9 +1155,9 @@ const Gesture = (() => {
     if (cooldown > 0) { if (lms && lms[0]) trackMove(lms[0][0], dt); return; }
 
     if (!lms || !lms.length) {
-      frames.open = frames.fist = frames.together = frames.apart = 0;
+      frames.open = frames.fist = frames.together = frames.apart = frames.v = 0;
       lastHandX = prevY = null;
-      if (state.gesture === 'orb') releaseGesture();          // fist opened / hand lost → release orb
+      if (state.gesture) releaseGesture();                   // hand lost → release orb / crystal / blessing
       return;
     }
 
@@ -1119,13 +1166,16 @@ const Gesture = (() => {
 
     /* single-hand gestures */
     const fingers = countFingers(primary);
-    if (fingers >= 4 && lms.length === 1) {
-      frames.open++; frames.fist = 0;
+    if (lms.length === 1 && isVSign(primary) && state.gesture === null) {
+      frames.v++; frames.open = frames.fist = 0;
+      if (frames.v >= 6) { frames.v = 0; cooldown = 4; triggerBlessing(); }
+    } else if (fingers >= 4 && lms.length === 1) {
+      frames.open++; frames.fist = frames.v = 0;
       if (frames.open >= 6) { frames.open = 0; cooldown = 3; triggerBurst(); }
     } else if (fingers <= 1 && lms.length === 1 && state.gesture === null) {
-      frames.fist++; frames.open = 0;
+      frames.fist++; frames.open = frames.v = 0;
       if (frames.fist >= 6) { frames.fist = 0; cooldown = 1.5; triggerOrb(); }
-    } else { frames.open = 0; frames.fist = 0; }
+    } else { frames.open = 0; frames.fist = 0; frames.v = 0; }
 
     /* two-hand gestures */
     if (lms.length === 2) {
@@ -1231,7 +1281,7 @@ function releaseGesture() {
   if (!state.gesture) return;
   state.gesture = null;
   morphTo(getShape(state.mode), {
-    duration: 2.2, drift: MODES[state.mode].drift, swirl: 0.15,
+    duration: 2.2, drift: MODES[state.mode].drift, swirl: MODES[state.mode].swirl,
     onDone: () => setOrnamentsVisible(state.mode === 'tree')
   });
 }
@@ -1264,6 +1314,17 @@ function triggerBlizzard() {
   AudioEngine.whoosh();
   gsap.to(snowUniforms.uBoost, { value: 1, duration: 1.2, ease: 'power2.out' });
   gsap.to(snowUniforms.uBoost, { value: 0, duration: 3.5, delay: 4, ease: 'power2.inOut' });
+}
+let blessingShape = null;
+function triggerBlessing() {                               // ✌️ — 3D greeting text
+  if (state.gesture) return;
+  state.gesture = 'bless';
+  toast('圣诞祝福');
+  AudioEngine.chime();
+  shockwave(13, 2.2);
+  setOrnamentsVisible(false);
+  if (!blessingShape) blessingShape = shapeBlessing();
+  morphTo(blessingShape, { duration: 2.6, drift: 0.02, swirl: 0.35, alpha: 0.5 });
 }
 
 /* ============================================================
@@ -1343,6 +1404,11 @@ btnMusic.addEventListener('click', () => {
   const on = AudioEngine.toggle();
   btnMusic.classList.toggle('active', on);
   btnMusic.classList.toggle('on-air', on);
+});
+addEventListener('keydown', e => {                     // desktop trigger for the ✌️ blessing gesture
+  if (e.key !== 'b' && e.key !== 'B') return;
+  if (state.gesture === 'bless') releaseGesture();
+  else if (!state.gesture && !state.transitioning) triggerBlessing();
 });
 const btnGesture = document.getElementById('btnGesture');
 btnGesture.addEventListener('click', async () => {
