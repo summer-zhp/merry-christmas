@@ -1339,9 +1339,7 @@ function triggerBlessing() {                               // ✌️ — 3D gree
   shockwave(13, 2.2);
   setOrnamentsVisible(false);
   if (!blessingShape) blessingShape = shapeBlessing();
-  rotVel = 0;
-  const front = Math.round(world.rotation.y / (Math.PI * 2)) * Math.PI * 2;   // swing the world to face the viewer
-  gsap.to(world.rotation, { y: front, duration: 1.8, ease: 'power2.inOut' });
+  rotVel = 0;                                            // stop residual spin; viewer rotates the text freely
   morphTo(blessingShape, { duration: 2.6, drift: 0.02, swirl: 0.35, alpha: 0.5 });
 }
 
@@ -1349,12 +1347,12 @@ function triggerBlessing() {                               // ✌️ — 3D gree
    9. POINTER / TOUCH CONTROLS (always available)
 ============================================================ */
 let rotVel = 0, dragging = false, lastX = 0, lastY = 0, camTX = 0, camTY = 0;
-let pinchPrev = null, tapCount = 0, tapTimer = null;
+let pinchPrev = null, tapCount = 0, tapTimer = null, dragDist = 0;
 
 canvas.addEventListener('pointerdown', e => {
-  canvas.setPointerCapture(e.pointerId);
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* synthetic or already-released pointer */ }
   if (e.pointerType === 'touch' && e.isPrimary === false) return;
-  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  dragging = true; lastX = e.clientX; lastY = e.clientY; dragDist = 0;
   canvas.classList.add('dragging');
 });
 canvas.addEventListener('pointermove', e => {
@@ -1367,6 +1365,7 @@ canvas.addEventListener('pointermove', e => {
   }
   const dx = e.clientX - lastX, dy = e.clientY - lastY;
   lastX = e.clientX; lastY = e.clientY;
+  dragDist += Math.abs(dx) + Math.abs(dy);
   rotVel += dx * 0.0045;
   if (Math.abs(dy) > 2 && Math.abs(dx) < 3) {         // vertical flick — meteors / snow
     if (dy < -14 && meteorShower <= 0) triggerMeteorShower();
@@ -1375,7 +1374,11 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => {
   dragging = false; canvas.classList.remove('dragging');
-  if (Math.abs(e.clientX - lastX) < 6 && Math.abs(e.clientY - lastY) < 6 && e.pointerType === 'touch') {
+  if (state.gesture === 'bless' && dragDist < 12) {   // a plain tap dismisses the text; drags leave it up
+    releaseGesture();
+    return;
+  }
+  if (dragDist < 6 && e.pointerType === 'touch') {
     tapCount++;
     clearTimeout(tapTimer);
     tapTimer = setTimeout(() => { if (tapCount >= 2 && !state.transitioning) triggerBurst(); tapCount = 0; }, 320);
