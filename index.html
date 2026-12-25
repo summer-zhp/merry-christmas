@@ -1064,6 +1064,7 @@ const Gesture = (() => {
 
   // debounce state
   const frames = { open: 0, fist: 0, together: 0, apart: 0, v: 0 };
+  let lostFrames = 0;                                    // grace period before releasing on hand-lost
   let cooldown = 0, lastHandX = null, lastHandY = null, yVel = 0, prevY = null, prevT = 0;
   let twoHandsPrev = null;
 
@@ -1157,18 +1158,27 @@ const Gesture = (() => {
     if (!lms || !lms.length) {
       frames.open = frames.fist = frames.together = frames.apart = frames.v = 0;
       lastHandX = prevY = null;
-      if (state.gesture) releaseGesture();                   // hand lost → release orb / crystal / blessing
+      lostFrames++;
+      if (lostFrames >= 45 && state.gesture && state.gesture !== 'bless') {   // ~1.5s out of frame → release held gestures
+        lostFrames = 0;                                                        // blessing text stays until a new command
+        releaseGesture();
+      }
       return;
     }
+    lostFrames = 0;
 
     const primary = lms[0];
     trackMove(primary[0], dt);
 
     /* single-hand gestures */
     const fingers = countFingers(primary);
-    if (lms.length === 1 && isVSign(primary) && state.gesture === null) {
+    if (lms.length === 1 && isVSign(primary)) {
       frames.v++; frames.open = frames.fist = 0;
-      if (frames.v >= 6) { frames.v = 0; cooldown = 4; triggerBlessing(); }
+      if (frames.v >= 6) {
+        frames.v = 0; cooldown = 4;
+        if (state.gesture === 'bless') releaseGesture();   // ✌️ again dismisses the text
+        else if (!state.gesture) triggerBlessing();
+      }
     } else if (fingers >= 4 && lms.length === 1) {
       frames.open++; frames.fist = frames.v = 0;
       if (frames.open >= 6) { frames.open = 0; cooldown = 3; triggerBurst(); }
@@ -1324,6 +1334,9 @@ function triggerBlessing() {                               // ✌️ — 3D gree
   shockwave(13, 2.2);
   setOrnamentsVisible(false);
   if (!blessingShape) blessingShape = shapeBlessing();
+  rotVel = 0;
+  const front = Math.round(world.rotation.y / (Math.PI * 2)) * Math.PI * 2;   // swing the world to face the viewer
+  gsap.to(world.rotation, { y: front, duration: 1.8, ease: 'power2.inOut' });
   morphTo(blessingShape, { duration: 2.6, drift: 0.02, swirl: 0.35, alpha: 0.5 });
 }
 
@@ -1459,8 +1472,9 @@ function animate() {
   const t = clock.elapsedTime;
   particleUniforms.uTime.value = t;
 
-  // rotation inertia + idle drift
-  world.rotation.y += rotVel + dt * 0.06;
+  // rotation inertia + idle drift (paused while the blessing text is up)
+  const idleDrift = state.gesture === 'bless' ? 0 : dt * 0.06;
+  world.rotation.y += rotVel + idleDrift;
   rotVel *= 0.94;
   world.rotation.x = THREE.MathUtils.lerp(world.rotation.x, Math.sin(t * 0.1) * 0.03, 0.02);
 
