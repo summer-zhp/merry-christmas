@@ -1522,6 +1522,13 @@ addEventListener('resize', () => {
 for (const ev of ['pointerdown', 'keydown', 'touchstart'])
   addEventListener(ev, () => AudioEngine.userActivate(), { passive: true });
 
+/* camera gestures auto-start shortly after the intro settles */
+setTimeout(async () => {
+  const ok = await Gesture.enable();
+  btnGesture.classList.toggle('active', ok);
+  btnGesture.classList.toggle('on-air', ok);
+}, 4500);
+
 startIntro();
 animate();
 </script>
