@@ -1065,6 +1065,7 @@ const Gesture = (() => {
   // debounce state
   const frames = { open: 0, fist: 0, together: 0, apart: 0, v: 0 };
   let lostFrames = 0;                                    // grace period before releasing on hand-lost
+  let vReady = true;                                     // V must be released before it can toggle again
   let cooldown = 0, lastHandX = null, lastHandY = null, yVel = 0, prevY = null, prevT = 0;
   let twoHandsPrev = null;
 
@@ -1153,13 +1154,13 @@ const Gesture = (() => {
     const now = performance.now();
     const dt = Math.max(1, now - prevT); prevT = now;
     if (cooldown > 0) cooldown -= dt / 1000;
-    if (cooldown > 0) { if (lms && lms[0]) trackMove(lms[0][0], dt); return; }
+    if (cooldown > 0) { if (lms && lms[0] && state.gesture !== 'bless') trackMove(lms[0][0], dt); return; }
 
     if (!lms || !lms.length) {
       frames.open = frames.fist = frames.together = frames.apart = frames.v = 0;
       lastHandX = prevY = null;
       lostFrames++;
-      if (lostFrames >= 45 && state.gesture && state.gesture !== 'bless') {   // ~1.5s out of frame → release held gestures
+      if (lostFrames >= 360 && state.gesture && state.gesture !== 'bless') {  // ~12s out of frame → release held gestures
         lostFrames = 0;                                                        // blessing text stays until a new command
         releaseGesture();
       }
@@ -1168,7 +1169,7 @@ const Gesture = (() => {
     lostFrames = 0;
 
     const primary = lms[0];
-    trackMove(primary[0], dt);
+    if (state.gesture !== 'bless') trackMove(primary[0], dt);   // while the text is up, rotation is touch-only
 
     /* single-hand gestures */
     const fingers = countFingers(primary);
@@ -1176,16 +1177,20 @@ const Gesture = (() => {
       frames.v++; frames.open = frames.fist = 0;
       if (frames.v >= 6) {
         frames.v = 0; cooldown = 4;
-        if (state.gesture === 'bless') releaseGesture();   // ✌️ again dismisses the text
-        else if (!state.gesture) triggerBlessing();
+        if (!vReady) { /* V still held from last toggle — wait for release */ }
+        else if (state.gesture === 'bless') { releaseGesture(); vReady = false; }
+        else if (!state.gesture) { triggerBlessing(); vReady = false; }
       }
-    } else if (fingers >= 4 && lms.length === 1) {
-      frames.open++; frames.fist = frames.v = 0;
-      if (frames.open >= 6) { frames.open = 0; cooldown = 3; triggerBurst(); }
-    } else if (fingers <= 1 && lms.length === 1 && state.gesture === null) {
-      frames.fist++; frames.open = frames.v = 0;
-      if (frames.fist >= 6) { frames.fist = 0; cooldown = 1.5; triggerOrb(); }
-    } else { frames.open = 0; frames.fist = 0; frames.v = 0; }
+    } else {
+      vReady = true;
+      if (fingers >= 4 && lms.length === 1) {
+        frames.open++; frames.fist = frames.v = 0;
+        if (frames.open >= 6) { frames.open = 0; cooldown = 3; triggerBurst(); }
+      } else if (fingers <= 1 && lms.length === 1 && state.gesture === null) {
+        frames.fist++; frames.open = frames.v = 0;
+        if (frames.fist >= 6) { frames.fist = 0; cooldown = 1.5; triggerOrb(); }
+      } else { frames.open = 0; frames.fist = 0; frames.v = 0; }
+    }
 
     /* two-hand gestures */
     if (lms.length === 2) {
@@ -1475,7 +1480,7 @@ function animate() {
   // rotation inertia + idle drift (paused while the blessing text is up)
   const idleDrift = state.gesture === 'bless' ? 0 : dt * 0.06;
   world.rotation.y += rotVel + idleDrift;
-  rotVel *= 0.94;
+  rotVel *= state.gesture === 'bless' ? 0.8 : 0.94;
   world.rotation.x = THREE.MathUtils.lerp(world.rotation.x, Math.sin(t * 0.1) * 0.03, 0.02);
 
   // camera parallax + portrait fit
