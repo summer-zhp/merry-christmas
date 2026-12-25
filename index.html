@@ -251,7 +251,7 @@ const COLORS = {
   ice: new THREE.Color('#dfeeff'),
   pine: new THREE.Color('#2e7d5b'),
   pineDeep: new THREE.Color('#123f2e'),
-  red: new THREE.Color('#c0392b'),
+  red: new THREE.Color('#d43a2c'),
   aurora: new THREE.Color('#59e8b0'),
   aurora2: new THREE.Color('#5aa9e8')
 };
@@ -309,37 +309,45 @@ const tmpC = new THREE.Color();
 
 function shapeTree() {
   const { pos, col } = makeArrays();
-  const H = 6.4, baseY = -2.6, maxR = 2.35, turns = 9;
+  const H = 6.4, baseY = -2.6, maxR = 2.4;
   for (let i = 0; i < N; i++) {
     const i3 = i * 3;
     const pick = Math.random();
     let x, y, z, c;
-    if (pick < 0.66) {                                   // spiral foliage cone
-      const t = Math.pow(Math.random(), 0.82);           // 0 top → 1 bottom
-      const r = maxR * Math.pow(t, 0.9) * (0.55 + 0.45 * Math.random());
-      const a = t * turns * Math.PI * 2 + rand(-0.5, 0.5) + Math.floor(t * 14) * 0.45;
+    if (pick < 0.6) {                                    // layered fir — 6 tiers, crisp silhouette
+      const tier = Math.min(5, (Math.random() * 6) | 0); // 0 crown → 5 skirt
+      const tT = tier / 5;
+      const tierH = H / 6;
+      const yTop = baseY + H - tier * tierH;
+      const rBase = maxR * Math.pow(tT, 0.85);
+      const a = Math.random() * Math.PI * 2;
+      const rim = Math.pow(Math.random(), 0.32);         // bias to branch rims
+      const r = rBase * (0.22 + 0.78 * rim);
+      const droop = rim > 0.8 ? rand(0, 0.38) : 0;       // drooping tips define each tier
       x = Math.cos(a) * r; z = Math.sin(a) * r;
-      y = baseY + (1 - t) * H + rand(-0.16, 0.16);
+      y = yTop - Math.random() * tierH * (0.3 + 0.7 * rim) - droop + rand(-0.05, 0.05);
+      const hgt = 1 - tT;                                // brighter toward the crown
       const g = Math.random();
-      c = g < 0.66 ? tmpC.copy(COLORS.pineDeep).lerp(COLORS.pine, Math.random() * 0.55)
-        : g < 0.82 ? tmpC.copy(COLORS.goldDeep).lerp(COLORS.gold, Math.random())
-        : tmpC.copy(COLORS.ice).multiplyScalar(rand(0.7, 1));
-    } else if (pick < 0.8) {                             // garland helix — flowing light string
+      c = g < 0.68 ? tmpC.copy(COLORS.pineDeep).lerp(COLORS.pine, 0.28 + hgt * 0.55 + Math.random() * 0.15)
+        : g < 0.87 ? tmpC.copy(COLORS.goldDeep).lerp(COLORS.gold, 0.35 + Math.random() * 0.65)
+        : tmpC.copy(COLORS.ice).multiplyScalar(rand(0.75, 1));
+    } else if (pick < 0.78) {                            // garland — 3 thin flowing helix strands
+      const strand = (Math.random() * 3) | 0;
       const t = Math.random();
-      const a = t * turns * Math.PI * 2 + 1.2;
-      const r = maxR * Math.pow(t, 0.9) * 0.98;
+      const a = t * 9 * Math.PI * 2 + strand * (Math.PI * 2 / 3);
+      const r = maxR * Math.pow(t, 0.85) * 0.98;
       x = Math.cos(a) * r; z = Math.sin(a) * r;
-      y = baseY + (1 - t) * H + rand(-0.05, 0.05);
-      c = tmpC.copy(COLORS.gold).multiplyScalar(rand(0.9, 1.25));
-    } else if (pick < 0.9) {                             // ornaments — red & champagne baubles
+      y = baseY + (1 - t) * H + rand(-0.04, 0.04);
+      c = tmpC.copy(COLORS.gold).multiplyScalar(rand(0.95, 1.32));
+    } else if (pick < 0.9) {                             // baubles pinned to the surface
       const t = Math.random();
       const a = Math.random() * Math.PI * 2;
-      const r = maxR * Math.pow(t, 0.9) * rand(0.75, 0.95);
+      const r = maxR * Math.pow(t, 0.85) * rand(0.9, 1.0);
       x = Math.cos(a) * r; z = Math.sin(a) * r;
-      y = baseY + (1 - t) * H + rand(-0.1, 0.1);
-      c = Math.random() < 0.5 ? tmpC.copy(COLORS.red).multiplyScalar(rand(0.85, 1.1))
-        : tmpC.copy(COLORS.gold).multiplyScalar(rand(1, 1.3));
-    } else if (pick < 0.945) {                           // star crown glow
+      y = baseY + (1 - t) * H + rand(-0.07, 0.07);
+      c = Math.random() < 0.55 ? tmpC.copy(COLORS.red).multiplyScalar(rand(1.0, 1.35))
+        : tmpC.copy(COLORS.gold).multiplyScalar(rand(1.05, 1.35));
+    } else if (pick < 0.96) {                            // star crown glow
       const r = Math.pow(Math.random(), 0.6) * 0.7;
       const th = Math.random() * Math.PI * 2, ph = Math.acos(rand(-1, 1));
       x = r * Math.sin(ph) * Math.cos(th); z = r * Math.sin(ph) * Math.sin(th);
@@ -436,25 +444,74 @@ function shapeBurst() {
 }
 
 
-function shapeSnowfall() {
+function shapeSanta() {
+  // Santa Claus facing the viewer — coat, fur trim, belt, face, beard, floppy hat
   const { pos, col } = makeArrays();
+  const RED = new THREE.Color('#c23327'), REDD = new THREE.Color('#8e1f16'),
+        WHITE = new THREE.Color('#f4f8ff'), SKIN = new THREE.Color('#e8b48c'),
+        BLACK = new THREE.Color('#1a1210');
   let c;
   for (let i = 0; i < N; i++) {
     const i3 = i * 3;
-    if (Math.random() < 0.62) {                          // aurora curtains
-      const band = Math.random();
-      const x = rand(-7, 7);
-      const y = 1.2 + Math.sin(x * 0.55 + band * 6.28) * 1.1 + band * 3.2 + rand(-0.4, 0.4);
-      pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = rand(-5, -1) + band;
-      const g = Math.random();
-      c = g < 0.5 ? tmpC.copy(COLORS.aurora).multiplyScalar(rand(0.55, 1.05))
-        : g < 0.8 ? tmpC.copy(COLORS.aurora2).multiplyScalar(rand(0.6, 1))
-        : tmpC.copy(COLORS.ice).multiplyScalar(0.7);
-    } else {                                             // snow field floor
-      const r = Math.pow(Math.random(), 0.6) * 6.5, a = Math.random() * Math.PI * 2;
-      pos[i3] = Math.cos(a) * r; pos[i3 + 1] = rand(-2.8, -1.2); pos[i3 + 2] = Math.sin(a) * r;
-      c = tmpC.copy(COLORS.ice).multiplyScalar(rand(0.35, 0.85));
+    const p = Math.random();
+    let x, y, z = rand(-0.22, 0.22);
+    if (p < 0.28) {                                      // red coat — bell cone
+      const t = Math.pow(Math.random(), 0.7);
+      const y0 = -2.4 + t * 3.3;
+      const r = 2.3 * Math.pow(1 - t, 0.75) + 0.3;
+      const a = Math.random() * Math.PI * 2;
+      const rr = r * Math.pow(Math.random(), 0.3);
+      x = Math.cos(a) * rr; y = y0 + rand(-0.1, 0.1) - rr * 0.1;
+      c = tmpC.copy(REDD).lerp(RED, 0.25 + Math.random() * 0.75);
+    } else if (p < 0.36) {                               // white fur trim
+      if (Math.random() < 0.7) {                         // skirt hem
+        const a = Math.random() * Math.PI * 2;
+        const rr = 2.2 + rand(-0.12, 0.15);
+        x = Math.cos(a) * rr; y = -2.4 + rand(-0.08, 0.12);
+      } else {                                           // coat opening
+        x = rand(-0.06, 0.06); y = rand(-2.3, 0.8);
+      }
+      c = tmpC.copy(WHITE).multiplyScalar(rand(0.5, 0.75));
+    } else if (p < 0.42) {                               // belt + gold buckle
+      if (Math.random() < 0.85) {
+        const a = Math.random() * Math.PI * 2, rr = 1.85 + rand(-0.06, 0.06);
+        x = Math.cos(a) * rr; y = -0.75 + rand(-0.09, 0.09);
+        c = tmpC.copy(new THREE.Color('#6b1d15')).multiplyScalar(rand(0.7, 1));   // near-black reads via additive
+      } else {
+        x = rand(-0.28, 0.28); y = -0.75 + rand(-0.12, 0.12);
+        c = tmpC.copy(COLORS.gold).multiplyScalar(1.35);
+      }
+    } else if (p < 0.56) {                               // face
+      const th = Math.random() * Math.PI * 2, ph = Math.acos(rand(-1, 1));
+      const r = 0.82 * Math.cbrt(Math.random());
+      x = r * Math.sin(ph) * Math.cos(th);
+      y = 1.8 + r * Math.cos(ph) * 0.95;
+      c = tmpC.copy(SKIN).multiplyScalar(rand(0.7, 0.9));
+    } else if (p < 0.72) {                               // beard & mustache — white, front
+      x = rand(-0.65, 0.65);
+      y = 1.85 - Math.pow(Math.random(), 0.6) * 1.0;
+      z = rand(0.2, 0.5) * (1 - Math.abs(x) * 0.7);
+      c = tmpC.copy(WHITE).multiplyScalar(rand(0.5, 0.72));
+    } else if (p < 0.90) {                               // red hat flopping to the side
+      const t = Math.random();
+      const hx = (t * t * 1.5 + t * 0.2) * 1.15, hy = 2.4 + t * 1.4 - t * t * 1.7;
+      const spread = 0.3 + t * 0.38;
+      x = hx + rand(-spread, spread); y = hy + rand(-spread, spread) * 0.6;
+      c = tmpC.copy(REDD).lerp(RED, 0.2 + Math.random() * 0.8);
+    } else if (p < 0.98) {                               // hat brim + pom
+      if (Math.random() < 0.7) {
+        const a = Math.random() * Math.PI * 2, rr = 0.85 + rand(-0.08, 0.08);
+        x = Math.cos(a) * rr; y = 2.4 + rand(-0.07, 0.07);
+      } else {
+        x = 1.7 + rand(-0.22, 0.22); y = 1.9 + rand(-0.22, 0.22);
+      }
+      c = tmpC.copy(WHITE).multiplyScalar(rand(0.8, 1.0));
+    } else {                                             // golden magic dust
+      const a = Math.random() * Math.PI * 2, R = rand(2.6, 3.6);
+      x = Math.cos(a) * R; y = rand(-2.2, 2.6);
+      c = tmpC.copy(COLORS.gold).multiplyScalar(rand(0.5, 0.9));
     }
+    pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
     col[i3] = c.r; col[i3 + 1] = c.g; col[i3 + 2] = c.b;
   }
   return { pos, col };
@@ -530,7 +587,7 @@ const MODES = {
   wreath:    { label: 'Holly Wreath',    build: shapeWreath,    drift: 0.05, bloom: 0.55, swirl: 0.3  },
   candy:     { label: 'Candy Cane',      build: shapeCandy,     drift: 0.04, bloom: 0.55, swirl: 0.2  },
   burst:     { label: 'Star Burst',      build: shapeBurst,     drift: 0.12, bloom: 0.7,  swirl: 2.4  },
-  snowfall:  { label: 'Aurora Snow',     build: shapeSnowfall,  drift: 0.07, bloom: 0.5,  swirl: 0.15 }
+  santa:     { label: 'Santa Claus',     build: shapeSanta,     drift: 0.04, bloom: 0.55, swirl: 0.2  }
 };
 const modeShapes = {};                                       // lazily built, cached
 function getShape(name) { return modeShapes[name] || (modeShapes[name] = MODES[name].build()); }
@@ -1268,7 +1325,7 @@ const MODE_ICONS = {
   wreath: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="12" cy="13" r="7"/><circle cx="9.5" cy="10.5" r="1" fill="currentColor"/><circle cx="14.5" cy="9.5" r="1" fill="currentColor"/><circle cx="16" cy="14" r="1" fill="currentColor"/><path d="M10 20l2 2 2-2"/></svg>',
   candy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M10 21V8a4 4 0 018 0"/><path d="M10 17.5h.01M10 13h.01M10 8.5h.01M13.5 5.5h.01"/></svg>',
   burst: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M12 12L5 5M12 12l7-7M12 12l-8 2M12 12l8-2M12 12l-5 7M12 12l5 7M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>',
-  snowfall: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M12 3v18M5 6.5l14 11M19 6.5l-14 11M12 3l-2 2.5M12 3l2 2.5M12 21l-2-2.5M12 21l2-2.5"/></svg>'
+  santa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M5.5 11.5C5.5 7.5 8.4 4 12 4s6.5 3.5 6.5 7.5"/><path d="M4 11.5h16"/><circle cx="17.8" cy="5" r="1.4"/><path d="M9.5 11.5c0 2 1.1 3.2 2.5 3.2s2.5-1.2 2.5-3.2"/></svg>'
 };
 const dock = document.getElementById('modes');
 for (const [key, cfg] of Object.entries(MODES)) {
